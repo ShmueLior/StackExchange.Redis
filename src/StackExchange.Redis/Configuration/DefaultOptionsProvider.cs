@@ -229,6 +229,19 @@ namespace StackExchange.Redis.Configuration
         public virtual TimeSpan HeartbeatInterval => TimeSpan.FromSeconds(1);
 
         /// <summary>
+        /// The default <see cref="ConfigurationOptions.MaxReplySize"/>: 2 GiB. That is above anything a default-configured
+        /// server sends in a single bulk string (<c>proto-max-bulk-len</c> is 512 MiB) with room for large aggregates;
+        /// callers can lower it to be more cautious.
+        /// </summary>
+        internal const long DefaultMaxReplySize = 2L * 1024 * 1024 * 1024;
+
+        /// <summary>
+        /// The maximum size, in bytes, of a single reply from the server; see <see cref="ConfigurationOptions.MaxReplySize"/>.
+        /// Zero or negative means no limit.
+        /// </summary>
+        public virtual long MaxReplySize => DefaultMaxReplySize;
+
+        /// <summary>
         /// Whether to enable ECHO checks on every heartbeat to ensure network stream consistency.
         /// This is a rare measure to react to any potential network traffic drops ASAP, terminating the connection.
         /// </summary>

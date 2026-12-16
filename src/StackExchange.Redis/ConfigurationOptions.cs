@@ -52,6 +52,12 @@ namespace StackExchange.Redis
                 return (float)tmp;
             }
 
+            public static long ParseInt64(string key, string value)
+            {
+                if (!Format.TryParseInt64(value, out long tmp)) throw new ArgumentOutOfRangeException(key, $"Keyword '{key}' requires an integer value; the value '{value}' is not recognised.");
+                return tmp;
+            }
+
             internal static bool ParseBoolean(string key, string value)
             {
                 if (!Format.TryParseBoolean(value, out bool tmp)) throw new ArgumentOutOfRangeException(key, $"Keyword '{key}' requires a boolean value; the value '{value}' is not recognised.");
@@ -185,6 +191,7 @@ namespace StackExchange.Redis
                 MaintenanceRelaxedWindowMax = "maintRelaxedWindowMax",
                 MaintenancePostEventRelaxedDuration = "maintPostEventRelaxed",
                 HighIntegrity = "highIntegrity",
+                MaxReplySize = "maxReplySize",
                 SharedSubscriptionConnection = "sharedSubscriptionConnection",
                 TcpKeepAlive = "tcpKeepAlive";
 
@@ -230,6 +237,7 @@ namespace StackExchange.Redis
                 MaintenanceRelaxedWindowMax,
                 MaintenancePostEventRelaxedDuration,
                 HighIntegrity,
+                MaxReplySize,
                 SharedSubscriptionConnection,
                 TcpKeepAlive,
             }.ToDictionary(x => x, StringComparer.OrdinalIgnoreCase);
@@ -305,6 +313,8 @@ namespace StackExchange.Redis
         private CommandMap? commandMap;
 
         private Version? defaultVersion;
+
+        private long? maxReplySize;
 
         private int keepAlive, asyncTimeout, syncTimeout, connectTimeout, responseTimeout, connectRetry, configCheckSeconds, defaultDatabase;
         private int topologyRefreshSeconds;
@@ -1064,6 +1074,24 @@ namespace StackExchange.Redis
         }
 
         /// <summary>
+        /// The maximum size, in bytes, of a single reply from the server, including any nested elements and the
+        /// protocol framing; a reply that exceeds this fails the connection with
+        /// <see cref="ConnectionFailureType.ProtocolFailure"/> instead of being buffered. Zero or negative means no
+        /// configured limit.
+        /// </summary>
+        /// <remarks>
+        /// This bounds the memory a single reply can consume, including from a misbehaving or compromised server.
+        /// The default (<see cref="DefaultOptionsProvider.MaxReplySize"/>) is 2 GiB; lower it to be more cautious.
+        /// Whatever the setting, a single reply can never be larger than the largest array .NET supports (just under
+        /// 2 GiB); a larger one is a protocol failure too.
+        /// </remarks>
+        public long MaxReplySize
+        {
+            get => maxReplySize ?? Defaults.MaxReplySize;
+            set => maxReplySize = value;
+        }
+
+        /// <summary>
         /// Tie-breaker used to choose between primaries (must match the endpoint exactly).
         /// </summary>
         public string TieBreaker
@@ -1182,6 +1210,7 @@ namespace StackExchange.Redis
             syncTimeout = syncTimeout,
             asyncTimeout = asyncTimeout,
             defaultVersion = defaultVersion,
+            maxReplySize = maxReplySize,
             connectTimeout = connectTimeout,
             user = user,
             sentinelUser = sentinelUser,
@@ -1313,6 +1342,7 @@ namespace StackExchange.Redis
             Append(sb, OptionKeys.DefaultDatabase, OptionFlags.DefaultDatabaseHasValue, in defaultDatabase);
             Append(sb, OptionKeys.SetClientLibrary, OptionFlags.SetClientLibraryHasValue, OptionFlags.SetClientLibraryValue);
             Append(sb, OptionKeys.HighIntegrity, OptionFlags.HighIntegrityHasValue, OptionFlags.HighIntegrityValue);
+            if (maxReplySize is { } maxReply) Append(sb, OptionKeys.MaxReplySize, Format.ToString(maxReply));
             Append(sb, OptionKeys.SharedSubscriptionConnection, OptionFlags.SharedSubscriptionConnectionHasValue, OptionFlags.SharedSubscriptionConnectionValue);
             if (HasValue(OptionFlags.ProtocolHasValue)) Append(sb, OptionKeys.Protocol, FormatProtocol(_protocol));
             // only when the caller set it *and* it can be named: an inferred provider must not be baked into
@@ -1418,6 +1448,7 @@ namespace StackExchange.Redis
             keepAlive = syncTimeout = asyncTimeout = connectTimeout = responseTimeout = connectRetry = configCheckSeconds = defaultDatabase = 0;
             sslProtocols = default;
             defaultVersion = null;
+            maxReplySize = null;
             heartbeatInterval = default;
             EndPoints.Clear();
             commandMap = null;
@@ -1568,6 +1599,9 @@ namespace StackExchange.Redis
                             break;
                         case OptionKeys.HighIntegrity:
                             HighIntegrity = OptionKeys.ParseBoolean(key, value);
+                            break;
+                        case OptionKeys.MaxReplySize:
+                            MaxReplySize = OptionKeys.ParseInt64(key, value);
                             break;
                         case OptionKeys.SharedSubscriptionConnection:
                             SharedSubscriptionConnection = OptionKeys.ParseBoolean(key, value);

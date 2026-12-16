@@ -141,7 +141,7 @@ namespace StackExchange.Redis
                 catch (Exception ex)
                 {
                     conn._readStatus = ReadStatus.Faulted;
-                    conn.RecordConnectionFailed(ConnectionFailureType.InternalFailure, ex);
+                    conn.RecordConnectionFailed(ReadFailureType(ex), ex);
                     return false;
                 }
             }

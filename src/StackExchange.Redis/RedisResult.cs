@@ -107,7 +107,24 @@ namespace StackExchange.Redis
         /// Designed to be usable outside of the IO-processing pipeline: the buffers are standalone, etc.
         /// </summary>
         internal static bool TryCreate(PhysicalConnection? connection, ref RespReader reader, [NotNullWhen(true)] out RedisResult? redisResult)
+            => TryCreate(new CreateState(connection, 0), ref reader, out redisResult);
+
+        /// <summary>
+        /// The deepest nesting of aggregates materialized as a <see cref="RedisResult"/>. Materializing recurses per level,
+        /// so an unbounded depth lets a reply of nothing but <c>*1\r\n</c> overflow the stack, which takes down the process
+        /// rather than the connection. Real replies nest a handful of levels deep.
+        /// </summary>
+        internal const int MaxNestingDepth = 512;
+
+        private readonly struct CreateState(PhysicalConnection? connection, int depth)
         {
+            public readonly PhysicalConnection? Connection = connection;
+            public readonly int Depth = depth;
+        }
+
+        private static bool TryCreate(CreateState state, ref RespReader reader, [NotNullWhen(true)] out RedisResult? redisResult)
+        {
+            var connection = state.Connection;
             reader.MovePastBof();
             try
             {
@@ -138,11 +155,17 @@ namespace StackExchange.Redis
                         return true;
                     }
 
+                    if (state.Depth >= MaxNestingDepth)
+                    {
+                        throw new InvalidOperationException("RESP protocol failure: reply nested too deeply");
+                    }
+
+                    var child = new CreateState(connection, state.Depth + 1);
                     var arr = reader.ReadPastArray(
-                        ref connection,
-                        static (ref PhysicalConnection? conn, ref RespReader r) =>
+                        ref child,
+                        static (ref CreateState childState, ref RespReader r) =>
                         {
-                            if (!TryCreate(conn, ref r, out var result))
+                            if (!TryCreate(childState, ref r, out var result))
                             {
                                 return null!; // Will be caught by null check below
                             }

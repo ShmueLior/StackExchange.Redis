@@ -278,6 +278,7 @@ namespace StackExchange.Redis
             // resolved once here rather than per frame: readers are created for every reply, and the
             // route to the multiplexer is a weak reference plus two hops
             _readerServices = bridge.Multiplexer.ReaderServices;
+            _maxReplySize = bridge.Multiplexer.RawConfig.MaxReplySize;
             ChannelPrefix = bridge.Multiplexer.ChannelPrefix;
             if (ChannelPrefix?.Length == 0) ChannelPrefix = null; // null tests are easier than null+empty
             var endpoint = bridge.ServerEndPoint.EndPoint;
